@@ -1,0 +1,30 @@
+# Ambientes virtuais Python
+.venv/
+venv/
+
+# Cache e bytecode Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Cobertura e testes
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Dados locais gerados pelo aplicativo
+reports/
+
+# Configurações locais e arquivos do sistema
+.aws/
+.codex/
+.DS_Store
+Thumbs.db
+
+# Arquivos temporários comuns de editores
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+.#*

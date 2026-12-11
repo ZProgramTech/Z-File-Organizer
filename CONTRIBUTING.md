@@ -15,11 +15,11 @@ Contribuições devem preservar os comportamentos existentes e respeitar o escop
 
 ## Preparar o ambiente
 
-Quando a URL oficial do repositório estiver publicada, substitua `URL_OFICIAL_DO_REPOSITORIO` no comando abaixo pela URL real. O endereço é um placeholder, não um repositório já configurado.
+O repositório oficial está disponível em https://github.com/ZProgramTech/Z-File-Organizer. Clone-o e entre na pasta do projeto:
 
 ```bash
-git clone "URL_OFICIAL_DO_REPOSITORIO" z-file-organizer
-cd z-file-organizer
+git clone https://github.com/ZProgramTech/Z-File-Organizer.git
+cd Z-File-Organizer
 python3.12 -m venv .venv
 source .venv/bin/activate
 ```

@@ -2,12 +2,14 @@
 
 Aplicativo desktop em Python para analisar os arquivos da pasta pessoal e organizá-los por categoria. A operação de organização **copia** os arquivos; os originais permanecem no local de origem.
 
-> **Versão atual:** 0.1.0
-> **Plataforma validada:** Linux
-> **Windows:** planejado, ainda sem validação
-> **Beta pública planejada:** `0.9.0-beta.1`
+## Status do projeto
 
-O projeto é gratuito e utiliza a licença MIT. O texto integral da licença está disponível no arquivo `LICENSE`, na raiz do projeto. O titular indicado é Kevin Willian Domingues Vieira, com copyright de 2026-2027.
+| Informação | Status |
+| --- | --- |
+| Versão atual | `0.1.0` |
+| Plataforma validada | Linux |
+| Windows | Planejado, ainda sem validação |
+| Beta pública planejada | `0.9.0-beta.1` |
 
 ## Funcionalidades
 
@@ -64,12 +66,12 @@ python3.12 -c "import tkinter; print(tkinter.TkVersion)"
 
 Se o comando falhar por falta de Tkinter, instale o pacote correspondente à sua distribuição Linux e ao Python usado.
 
-## Obter e executar o código
+## Obter e executar o aplicativo
 
-Ainda não há uma URL pública definida para o repositório. Quando ela estiver disponível, use a URL oficial no comando abaixo:
+Clone o repositório oficial e entre na pasta do projeto:
 
 ```bash
-git clone <URL_OFICIAL_DO_REPOSITORIO>
+git clone https://github.com/ZProgramTech/Z-File-Organizer.git
 cd Z-File-Organizer
 ```
 
@@ -102,16 +104,18 @@ Os testes de interface precisam de um display gráfico. Em um ambiente Linux sem
 xvfb-run -a .venv/bin/python -m unittest discover -s tests -v
 ```
 
+## Licença
+
+O projeto é gratuito e utiliza a licença MIT. O texto integral da licença está disponível no arquivo `LICENSE`, na raiz do projeto. O titular indicado é Kevin Willian Domingues Vieira, com copyright de 2026-2027.
+
 ## Estrutura do projeto
 
-```text
-app.py                 Inicialização da aplicação
-config.py              Categorias e diretórios ignorados
-scanner.py             Varredura e classificação
-organizer.py           Cópia dos arquivos por categoria
-reporter.py            Geração e leitura dos relatórios JSON
-version.py             Fonte central da versão
-ui/                    Janela, navegação e telas
-assets/icons/          Ícones PNG e ICO
-tests/                 Testes automatizados
-```
+- `app.py` — Inicialização da aplicação.
+- `config.py` — Categorias e diretórios ignorados.
+- `scanner.py` — Varredura e classificação.
+- `organizer.py` — Cópia dos arquivos por categoria.
+- `reporter.py` — Geração e leitura dos relatórios JSON.
+- `version.py` — Fonte central da versão.
+- `ui/` — Janela, navegação e telas.
+- `assets/icons/` — Ícones PNG e ICO.
+- `tests/` — Testes automatizados.

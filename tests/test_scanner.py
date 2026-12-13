@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import stat
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +28,20 @@ class ScannerTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
         return path
+
+    def create_windows_junction(self, junction: Path, target: Path) -> None:
+        command = subprocess.list2cmdline(["mklink", "/J", str(junction), str(target)])
+        result = subprocess.run(
+            ["cmd.exe", "/d", "/c", command],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            self.fail(
+                "Não foi possível criar junction real no Windows: "
+                f"{result.stdout.strip()} {result.stderr.strip()}"
+            )
 
     def test_classifies_image(self) -> None:
         self.make_file("foto.png")
@@ -98,6 +114,66 @@ class ScannerTests(unittest.TestCase):
         result = scan_directory(self.root)
         self.assertEqual(len(result.files), 1)
         self.assertEqual(result.files[0].path.name, "real.txt")
+
+    def test_ignores_mocked_junction_as_scan_root(self) -> None:
+        self.make_file("raiz/visivel.txt")
+        scan_root = self.root / "raiz"
+        original_is_junction = Path.is_junction
+
+        def mocked_is_junction(path: Path) -> bool:
+            return path == scan_root or original_is_junction(path)
+
+        with patch.object(Path, "is_junction", mocked_is_junction):
+            result = scan_directory(scan_root)
+
+        self.assertEqual(result.files, ())
+        self.assertTrue(any("junction" in issue.message for issue in result.issues))
+
+    def test_does_not_traverse_mocked_child_junction(self) -> None:
+        self.make_file("atalho/redirecionado.pdf")
+        junction = self.root / "atalho"
+        original_is_junction = Path.is_junction
+
+        def mocked_is_junction(path: Path) -> bool:
+            return path == junction or original_is_junction(path)
+
+        with patch.object(Path, "is_junction", mocked_is_junction):
+            result = scan_directory(self.root)
+
+        self.assertEqual(result.files, ())
+
+    @unittest.skipUnless(os.name == "nt", "junction real requer Windows")
+    def test_windows_does_not_traverse_real_child_junction(self) -> None:
+        scan_root = self.root / "scan"
+        scan_root.mkdir()
+        target = self.root / "alvo"
+        target.mkdir()
+        (target / "redirecionado.pdf").write_bytes(b"fora da origem")
+        junction = scan_root / "atalho"
+        self.create_windows_junction(junction, target)
+        try:
+            result = scan_directory(scan_root)
+        finally:
+            junction.rmdir()
+
+        self.assertEqual(result.files, ())
+        self.assertTrue((target / "redirecionado.pdf").is_file())
+
+    @unittest.skipUnless(os.name == "nt", "junction real requer Windows")
+    def test_windows_rejects_real_junction_as_scan_root(self) -> None:
+        target = self.root / "alvo"
+        target.mkdir()
+        (target / "redirecionado.pdf").write_bytes(b"fora da origem")
+        junction = self.root / "raiz_junction"
+        self.create_windows_junction(junction, target)
+        try:
+            result = scan_directory(junction)
+        finally:
+            junction.rmdir()
+
+        self.assertEqual(result.files, ())
+        self.assertTrue(any("junction" in issue.message for issue in result.issues))
+        self.assertTrue((target / "redirecionado.pdf").is_file())
 
     def test_permission_error_does_not_stop_other_directories(self) -> None:
         denied = self.root / "bloqueada"

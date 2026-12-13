@@ -86,6 +86,9 @@ def scan_directory(root: Path | None = None) -> ScanResult:
         if stat.S_ISLNK(root_info.st_mode):
             issues.append(ScanIssue(scan_root, "Diretório raiz é link simbólico; ignorado."))
             return _build_result(scan_root, found, counts, extensions_seen, issues)
+        if scan_root.is_junction():
+            issues.append(ScanIssue(scan_root, "Diretório raiz é junction; ignorado."))
+            return _build_result(scan_root, found, counts, extensions_seen, issues)
         if not stat.S_ISDIR(root_info.st_mode):
             issues.append(ScanIssue(scan_root, "Diretório raiz inexistente ou inacessível."))
             return _build_result(scan_root, found, counts, extensions_seen, issues)
@@ -108,6 +111,8 @@ def scan_directory(root: Path | None = None) -> ScanResult:
             try:
                 info = child.stat(follow_symlinks=False)
                 if stat.S_ISLNK(info.st_mode):
+                    continue
+                if child.is_junction():
                     continue
                 if _is_hidden(child, getattr(info, "st_file_attributes", 0)):
                     continue

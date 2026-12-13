@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -37,6 +39,20 @@ class OrganizerTests(unittest.TestCase):
 
     def scan_sources(self):
         return scan_directory(self.source_root)
+
+    def create_windows_junction(self, junction: Path, target: Path) -> None:
+        command = subprocess.list2cmdline(["mklink", "/J", str(junction), str(target)])
+        result = subprocess.run(
+            ["cmd.exe", "/d", "/c", command],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            self.fail(
+                "Não foi possível criar junction real no Windows: "
+                f"{result.stdout.strip()} {result.stderr.strip()}"
+            )
 
     def test_creates_destination_automatically(self) -> None:
         self.make_file("foto.jpg")
@@ -332,6 +348,102 @@ class OrganizerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "link simbólico"):
             organize_files(self.scan_sources(), linked_destination)
         self.assertEqual(list(actual_destination.iterdir()), [])
+
+    def test_rejects_mocked_junction_as_destination(self) -> None:
+        self.make_file("foto.jpg")
+        junction = self.root / "destino_junction"
+        junction.mkdir()
+        original_is_junction = Path.is_junction
+
+        def mocked_is_junction(path: Path) -> bool:
+            return path == junction or original_is_junction(path)
+
+        with patch.object(Path, "is_junction", mocked_is_junction):
+            with self.assertRaisesRegex(ValueError, "junction"):
+                organize_files(self.scan_sources(), junction)
+
+        self.assertEqual(list(junction.iterdir()), [])
+
+    def test_rejects_mocked_intermediate_junction_in_destination(self) -> None:
+        self.make_file("foto.jpg")
+        junction = self.root / "atalho_intermediario"
+        junction.mkdir()
+        nested_destination = junction / "destino"
+        original_is_junction = Path.is_junction
+
+        def mocked_is_junction(path: Path) -> bool:
+            return path == junction or original_is_junction(path)
+
+        with patch.object(Path, "is_junction", mocked_is_junction):
+            with self.assertRaisesRegex(ValueError, "junction"):
+                organize_files(self.scan_sources(), nested_destination)
+
+        self.assertFalse(nested_destination.exists())
+        self.assertEqual(list(junction.iterdir()), [])
+
+    def test_create_category_directory_rejects_mocked_junction(self) -> None:
+        category_root = self.destination
+        category_root.mkdir()
+        junction = category_root / "Imagens"
+        junction.mkdir()
+        original_is_junction = Path.is_junction
+
+        def mocked_is_junction(path: Path) -> bool:
+            return path == junction or original_is_junction(path)
+
+        with patch.object(Path, "is_junction", mocked_is_junction):
+            with self.assertRaisesRegex(ValueError, "junction"):
+                create_category_directory("Imagens", category_root)
+
+        self.assertEqual(list(junction.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "junction real requer Windows")
+    def test_windows_rejects_real_junction_as_destination(self) -> None:
+        self.make_file("foto.jpg")
+        actual_destination = self.root / "destino_real"
+        actual_destination.mkdir()
+        junction = self.root / "destino_junction"
+        self.create_windows_junction(junction, actual_destination)
+        try:
+            with self.assertRaisesRegex(ValueError, "junction"):
+                organize_files(self.scan_sources(), junction)
+        finally:
+            junction.rmdir()
+
+        self.assertEqual(list(actual_destination.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "junction real requer Windows")
+    def test_windows_rejects_real_intermediate_junction_in_destination(self) -> None:
+        self.make_file("foto.jpg")
+        actual_parent = self.root / "diretorio_real"
+        actual_parent.mkdir()
+        junction = self.root / "atalho_intermediario"
+        self.create_windows_junction(junction, actual_parent)
+        nested_destination = junction / "destino"
+        try:
+            with self.assertRaisesRegex(ValueError, "junction"):
+                organize_files(self.scan_sources(), nested_destination)
+        finally:
+            junction.rmdir()
+
+        self.assertFalse((actual_parent / "destino").exists())
+        self.assertEqual(list(actual_parent.iterdir()), [])
+
+    @unittest.skipUnless(os.name == "nt", "junction real requer Windows")
+    def test_windows_create_category_directory_rejects_real_junction(self) -> None:
+        category_root = self.destination
+        category_root.mkdir()
+        actual_category = self.root / "categoria_real"
+        actual_category.mkdir()
+        junction = category_root / "Imagens"
+        self.create_windows_junction(junction, actual_category)
+        try:
+            with self.assertRaisesRegex(ValueError, "junction"):
+                create_category_directory("Imagens", category_root)
+        finally:
+            junction.rmdir()
+
+        self.assertEqual(list(actual_category.iterdir()), [])
 
     def test_fails_closed_when_source_resolution_fails(self) -> None:
         self.make_file("foto.jpg")

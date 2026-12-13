@@ -70,7 +70,7 @@ def get_destination_path(destination_root: Path | None = None) -> Path:
 
 
 def _reject_symlink_components(path: Path) -> None:
-    """Rejeita qualquer componente existente que seja link simbólico."""
+    """Rejeita qualquer componente existente que seja symlink ou junction."""
     absolute_path = path.absolute()
     components = (*reversed(absolute_path.parents), absolute_path)
     for component in components:
@@ -84,6 +84,13 @@ def _reject_symlink_components(path: Path) -> None:
             ) from error
         if stat.S_ISLNK(metadata.st_mode):
             raise ValueError(f"O caminho do destino atravessa um link simbólico: {component}")
+        try:
+            if component.is_junction():
+                raise ValueError(f"O caminho do destino atravessa uma junction: {component}")
+        except OSError as error:
+            raise ValueError(
+                f"Não foi possível verificar o componente do destino {component}: {error}"
+            ) from error
 
 
 def create_category_directory(
@@ -95,11 +102,9 @@ def create_category_directory(
         raise ValueError(f"Categoria desconhecida: {category}")
 
     root = get_destination_path(destination_root)
-    _reject_symlink_components(root)
-    root.mkdir(parents=True, exist_ok=True)
     category_directory = root / category
-    if category_directory.is_symlink():
-        raise OSError(f"A pasta da categoria é um link simbólico: {category_directory}")
+    _reject_symlink_components(category_directory)
+    root.mkdir(parents=True, exist_ok=True)
     category_directory.mkdir(exist_ok=True)
     return category_directory
 

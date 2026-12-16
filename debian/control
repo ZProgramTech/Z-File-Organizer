@@ -1,0 +1,15 @@
+Source: z-file-organizer
+Section: utils
+Priority: optional
+Maintainer: Kevin Willian Domingues Vieira <zprogramtech@gmail.com>
+Build-Depends: debhelper-compat (= 13), desktop-file-utils
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+
+Package: z-file-organizer
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.12), python3-tk, hicolor-icon-theme
+Description: desktop application to review and copy files into categories
+ Z | File Organizer scans the user's home directory and copies files into
+ category directories while preserving the originals. It stores JSON reports
+ under the user's home directory.

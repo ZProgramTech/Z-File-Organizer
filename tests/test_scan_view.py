@@ -231,7 +231,12 @@ class ScanViewTests(unittest.TestCase):
 
         stored_result = window.scan_result
         self.assertIsNotNone(stored_result)
-        window.show_page("dashboard")
+        with patch("ui.dashboard.list_reports", return_value=[]):
+            window.show_page("dashboard")
+        self.assertIn(
+            f"Arquivos encontrados: {len(stored_result.files)}",
+            window.dashboard.latest_details.cget("text"),
+        )
         self.assertIs(scan_view, window.scan_view)
         window.show_page("scan")
         self.assertIs(window.scan_result, stored_result)

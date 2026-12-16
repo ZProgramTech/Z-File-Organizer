@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Z | File Organizer
+Comment=Organize arquivos por categoria
+Exec=z-file-organizer
+Icon=z-file-organizer
+Terminal=false
+Categories=Utility;
+StartupNotify=false

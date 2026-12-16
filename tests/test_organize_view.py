@@ -342,6 +342,30 @@ class OrganizationViewTests(unittest.TestCase):
         window._record_scan_result(newer_result)
         self.assertIs(view.scan_result, newer_result)
 
+    def test_new_scan_preserves_last_partial_organization_in_memory(self) -> None:
+        with patch("ui.dashboard.list_reports", return_value=[]):
+            window = MainWindow(self.root)
+        copied = organizer.CopiedFile(
+            self.source_directory / "a.jpg",
+            self.destination / "Imagens" / "a.jpg",
+            4,
+        )
+        failure = organizer.CopyFailure(
+            self.source_directory / "b.pdf",
+            self.destination / "Documentos" / "b.pdf",
+            "falha parcial",
+        )
+        organization = OrganizationResult(self.destination, (copied,), (failure,))
+        window._record_organization_outcome(OrganizationOutcome(organization, None, "falha JSON", None))
+        organization_time = window.organization_completed_at
+
+        window._record_scan_result(self.scan_result)
+
+        self.assertIs(window.organization_result, organization)
+        self.assertEqual(window.organization_result.copied_count, 1)
+        self.assertEqual(window.organization_result.failure_count, 1)
+        self.assertEqual(window.organization_completed_at, organization_time)
+
     def test_window_close_is_deferred_until_copy_and_report_finish(self) -> None:
         with patch("ui.dashboard.list_reports", return_value=[]):
             window = MainWindow(self.root)

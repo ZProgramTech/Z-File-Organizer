@@ -1,0 +1,15 @@
+app.py usr/lib/z-file-organizer
+config.py usr/lib/z-file-organizer
+organizer.py usr/lib/z-file-organizer
+reporter.py usr/lib/z-file-organizer
+scanner.py usr/lib/z-file-organizer
+version.py usr/lib/z-file-organizer
+ui usr/lib/z-file-organizer
+assets/icons/icon-128.png usr/lib/z-file-organizer/assets/icons
+assets/icons/icon-256.png usr/lib/z-file-organizer/assets/icons
+assets/icons/icon-512.png usr/lib/z-file-organizer/assets/icons
+z-file-organizer.desktop usr/share/applications
+packaging/z-file-organizer usr/bin
+usr/share/icons/hicolor/128x128/apps/z-file-organizer.png usr/share/icons/hicolor/128x128/apps
+usr/share/icons/hicolor/256x256/apps/z-file-organizer.png usr/share/icons/hicolor/256x256/apps
+usr/share/icons/hicolor/512x512/apps/z-file-organizer.png usr/share/icons/hicolor/512x512/apps

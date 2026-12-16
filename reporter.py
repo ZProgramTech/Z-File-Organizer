@@ -108,6 +108,7 @@ def save_report(report: Report, reports_directory: Path | None = None) -> Path:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
+            errors="backslashreplace",
             newline="\n",
             prefix=".execucao_",
             suffix=".tmp",
@@ -115,6 +116,8 @@ def save_report(report: Report, reports_directory: Path | None = None) -> Path:
             delete=False,
         ) as temporary_file:
             temporary_path = Path(temporary_file.name)
+            # Surrogateescape paths are written as JSON-style escapes; valid Unicode
+            # remains readable UTF-8 in the report.
             json.dump(report, temporary_file, ensure_ascii=False, indent=2)
             temporary_file.write("\n")
             temporary_file.flush()

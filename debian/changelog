@@ -1,0 +1,7 @@
+z-file-organizer (0.1.0-2) noble; urgency=medium
+
+  * Install the launcher as /usr/bin/z-file-organizer.
+  * Handle filesystem paths containing non-UTF-8 bytes in JSON reports.
+  * Show independent latest scan and organization results on the Dashboard.
+
+ -- Kevin Willian Domingues Vieira <zprogramtech@gmail.com>  Wed, 16 Dec 2026 01:40:28 -0300

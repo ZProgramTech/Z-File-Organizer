@@ -316,6 +316,19 @@ class ReporterTests(unittest.TestCase):
         self.assertIn("Permissão negada – acesso não autorizado", raw)
         self.assertEqual(read_report(saved_path), report)
 
+    def test_saves_and_reads_paths_with_non_utf8_filesystem_bytes(self) -> None:
+        source, organized = self.build_results()
+        invalid_name = "arquivo_" + bytes([0xDB]).decode("utf-8", errors="surrogateescape") + ".jpg"
+        source_path = self.source_root / invalid_name
+        copied = CopiedFile(source_path, self.root / "organizados" / invalid_name, 4)
+        result = OrganizationResult(organized.destination_root, (copied,), ())
+        report = generate_report(source, result, 1)
+
+        saved_path = save_report(report, self.reports_directory)
+
+        self.assertIn("\\udcdb", saved_path.read_text(encoding="utf-8").lower())
+        self.assertEqual(read_report(saved_path)["copied_files"][0]["source_path"], str(source_path))
+
     def test_does_not_overwrite_existing_report_name(self) -> None:
         self.reports_directory.mkdir(parents=True)
         existing = self.reports_directory / "execucao_20261202_140000.json"

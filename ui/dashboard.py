@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from organizer import OrganizationResult
 from reporter import list_reports, read_report
+from scanner import ScanResult
 from ui.styles import COLORS, FONTS
 
 
@@ -23,9 +26,18 @@ class Dashboard(tk.Frame):
         self,
         master: tk.Misc,
         on_navigate: Callable[[str], None],
+        *,
+        scan_result: ScanResult | None = None,
+        scan_completed_at: datetime | None = None,
+        organization_result: OrganizationResult | None = None,
+        organization_completed_at: datetime | None = None,
     ) -> None:
         super().__init__(master, bg=COLORS["background"])
         self.on_navigate = on_navigate
+        self.scan_result = scan_result
+        self.scan_completed_at = scan_completed_at
+        self.organization_result = organization_result
+        self.organization_completed_at = organization_completed_at
         self.metric_values: dict[str, tk.Label] = {}
         self.activity_labels: list[tk.Label] = []
         self._narrow_layout = False
@@ -74,7 +86,7 @@ class Dashboard(tk.Frame):
         self.latest_card.grid(row=0, column=0, sticky="nsew", padx=(0, 9))
         tk.Label(
             self.latest_card,
-            text="Última execução",
+            text="Última varredura",
             font=(FONTS["family"], 12, "bold"),
             fg=COLORS["text"],
             bg=COLORS["surface"],
@@ -91,6 +103,29 @@ class Dashboard(tk.Frame):
         )
         self.latest_details.pack(fill="x", anchor="nw")
         self.latest_details.bind(
+            "<Configure>",
+            lambda event: event.widget.configure(wraplength=max(100, event.width - 12)),
+        )
+
+        tk.Label(
+            self.latest_card,
+            text="Última organização",
+            font=(FONTS["family"], 12, "bold"),
+            fg=COLORS["text"],
+            bg=COLORS["surface"],
+        ).pack(anchor="w", pady=(16, 8))
+        self.organization_details = tk.Label(
+            self.latest_card,
+            text="Ainda não há organizações registradas.",
+            justify="left",
+            anchor="nw",
+            wraplength=240,
+            font=FONTS["subtitle"],
+            fg=COLORS["muted"],
+            bg=COLORS["surface"],
+        )
+        self.organization_details.pack(fill="x", anchor="nw")
+        self.organization_details.bind(
             "<Configure>",
             lambda event: event.widget.configure(wraplength=max(100, event.width - 12)),
         )
@@ -173,8 +208,8 @@ class Dashboard(tk.Frame):
             self._narrow_layout = True
 
         lower = event.widget
-        lower.grid_columnconfigure(0, weight=2 if self._narrow_layout else 1)
-        lower.grid_columnconfigure(1, weight=3 if self._narrow_layout else 2)
+        lower.grid_columnconfigure(0, weight=3 if self._narrow_layout else 1)
+        lower.grid_columnconfigure(1, weight=2 if self._narrow_layout else 2)
 
     @staticmethod
     def _time_text(execution: dict[str, Any]) -> str:
@@ -189,10 +224,17 @@ class Dashboard(tk.Frame):
         return "Horário não informado"
 
     @staticmethod
-    def _duration_text(value: Any) -> str:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return f"{value:g} s"
-        return "Duração não informada"
+    def _size_text(size_bytes: int) -> str:
+        value = float(size_bytes)
+        for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+            if value < 1024 or unit == "TiB":
+                return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
+            value /= 1024
+        return f"{value:.1f} TiB"
+
+    @staticmethod
+    def _completed_text(value: datetime | None) -> str:
+        return value.strftime("%Y-%m-%d %H:%M:%S") if value is not None else "Horário não informado"
 
     def _load_reports(self) -> None:
         valid_reports: list[tuple[Path, dict[str, Any]]] = []
@@ -210,8 +252,55 @@ class Dashboard(tk.Frame):
             except Exception:
                 had_errors = True
 
+        scan = self.scan_result
+        if scan is None:
+            self.metric_values["files_found"].configure(text="—")
+            self.latest_details.configure(text="Ainda não há varreduras nesta sessão.")
+        else:
+            self.metric_values["files_found"].configure(text=str(len(scan.files)))
+            self.latest_details.configure(
+                text=(
+                    f"Arquivos encontrados: {len(scan.files)}\n"
+                    f"Tamanho total: {self._size_text(scan.total_size_bytes)}\n"
+                    f"Categorias: {sum(bool(count) for count in scan.category_counts.values())}\n"
+                    f"Problemas de acesso: {len(scan.issues)}\n"
+                    f"Concluída: {self._completed_text(self.scan_completed_at)}"
+                )
+            )
+
+        latest = valid_reports[0][1] if valid_reports else None
+        if self.organization_result is not None:
+            organization = self.organization_result
+            self.metric_values["files_copied"].configure(text=str(organization.copied_count))
+            self.metric_values["failures"].configure(text=str(organization.failure_count))
+            self.organization_details.configure(
+                text=(
+                    f"Arquivos copiados: {organization.copied_count}\n"
+                    f"Tamanho total: {self._size_text(organization.total_size_bytes)}\n"
+                    f"Falhas de cópia: {organization.failure_count}\n"
+                    f"Concluída: {self._completed_text(self.organization_completed_at)}"
+                )
+            )
+        elif latest is not None:
+            execution = latest["execution"]
+            summary = latest["summary"]
+            self.metric_values["files_copied"].configure(text=str(summary["files_copied"]))
+            self.metric_values["failures"].configure(text=str(summary["failures"]))
+            self.organization_details.configure(
+                text=(
+                    f"Arquivos copiados: {summary['files_copied']}\n"
+                    f"Tamanho total: {self._size_text(summary['total_size_bytes'])}\n"
+                    f"Falhas de cópia: {summary['failures']}\n"
+                    f"Data: {execution['date']}\n"
+                    f"Horário: {self._time_text(execution)}"
+                )
+            )
+        else:
+            self.metric_values["files_copied"].configure(text="—")
+            self.metric_values["failures"].configure(text="—")
+            self.organization_details.configure(text="Ainda não há organizações registradas.")
+
         if not valid_reports:
-            self.latest_details.configure(text="Ainda não há execuções registradas.\nInicie uma varredura para começar.")
             empty = tk.Label(
                 self.recent_list,
                 text="Nenhuma execução registrada.",
@@ -229,21 +318,8 @@ class Dashboard(tk.Frame):
             )
             if had_errors:
                 self.notice.configure(text="Alguns relatórios não puderam ser lidos.")
+        if not valid_reports:
             return
-
-        latest = valid_reports[0][1]
-        execution = latest["execution"]
-        summary = latest["summary"]
-        for key in self.metric_values:
-            self.metric_values[key].configure(text=str(summary[key]))
-
-        self.latest_details.configure(
-            text=(
-                f"Data: {execution['date']}\n"
-                f"Horário: {self._time_text(execution)}\n"
-                f"Duração: {self._duration_text(execution.get('duration_seconds'))}"
-            )
-        )
 
         for _, report in valid_reports[:5]:
             activity_execution = report["execution"]
@@ -286,9 +362,12 @@ class Dashboard(tk.Frame):
         self.on_navigate = None
         self.metric_values.clear()
         self.activity_labels.clear()
+        self.scan_result = None
+        self.organization_result = None
         for name in (
             "latest_card",
             "latest_details",
+            "organization_details",
             "scan_button",
             "history_button",
             "recent_list",

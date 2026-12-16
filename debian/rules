@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	dh_auto_build --buildsystem=none
+
+override_dh_auto_test:
+	desktop-file-validate z-file-organizer.desktop
+
+override_dh_auto_install:
+	install -D -m 0644 assets/icons/icon-128.png debian/tmp/usr/share/icons/hicolor/128x128/apps/z-file-organizer.png
+	install -D -m 0644 assets/icons/icon-256.png debian/tmp/usr/share/icons/hicolor/256x256/apps/z-file-organizer.png
+	install -D -m 0644 assets/icons/icon-512.png debian/tmp/usr/share/icons/hicolor/512x512/apps/z-file-organizer.png

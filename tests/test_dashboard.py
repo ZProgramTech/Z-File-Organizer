@@ -6,10 +6,13 @@ import json
 import tempfile
 import tkinter as tk
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from organizer import CopyFailure, CopiedFile, OrganizationResult
+from scanner import ScanIssue, scan_directory
 from ui.dashboard import Dashboard
 from ui.main_window import MainWindow
 from ui.organize_view import OrganizationView
@@ -75,7 +78,8 @@ class DashboardTests(unittest.TestCase):
         with patch("ui.dashboard.list_reports", return_value=[]):
             dashboard = self.show_dashboard()
 
-        self.assertIn("Ainda não há execuções", dashboard.latest_details.cget("text"))
+        self.assertIn("Ainda não há varreduras", dashboard.latest_details.cget("text"))
+        self.assertIn("Ainda não há organizações", dashboard.organization_details.cget("text"))
         self.assertEqual(dashboard.metric_values["files_found"].cget("text"), "—")
         self.assertEqual(dashboard.activity_labels, [])
 
@@ -96,11 +100,11 @@ class DashboardTests(unittest.TestCase):
         with patch("ui.dashboard.list_reports", return_value=[latest, older]):
             dashboard = self.show_dashboard()
 
-        self.assertEqual(dashboard.metric_values["files_found"].cget("text"), "12")
         self.assertEqual(dashboard.metric_values["files_copied"].cget("text"), "10")
         self.assertEqual(dashboard.metric_values["failures"].cget("text"), "2")
-        self.assertIn("Data: 2026-02-01", dashboard.latest_details.cget("text"))
-        self.assertIn("Duração: 60 s", dashboard.latest_details.cget("text"))
+        self.assertIn("Arquivos copiados: 10", dashboard.organization_details.cget("text"))
+        self.assertIn("Data: 2026-02-01", dashboard.organization_details.cget("text"))
+        self.assertEqual(dashboard.metric_values["files_found"].cget("text"), "—")
 
     def test_shows_at_most_five_recent_activities_in_reporter_order(self) -> None:
         reports = [
@@ -122,7 +126,7 @@ class DashboardTests(unittest.TestCase):
         with patch("ui.dashboard.list_reports", return_value=[invalid, valid]):
             dashboard = self.show_dashboard()
 
-        self.assertEqual(dashboard.metric_values["files_found"].cget("text"), "3")
+        self.assertEqual(dashboard.metric_values["files_copied"].cget("text"), "2")
         self.assertIn("relatórios foram ignorados", dashboard.notice.cget("text"))
 
     def test_all_invalid_reports_show_empty_state_and_warning(self) -> None:
@@ -131,9 +135,61 @@ class DashboardTests(unittest.TestCase):
         with patch("ui.dashboard.list_reports", return_value=[invalid]):
             dashboard = self.show_dashboard()
 
-        self.assertIn("Ainda não há execuções", dashboard.latest_details.cget("text"))
+        self.assertIn("Ainda não há varreduras", dashboard.latest_details.cget("text"))
         self.assertEqual(dashboard.metric_values["files_found"].cget("text"), "—")
         self.assertIn("não puderam ser lidos", dashboard.notice.cget("text"))
+
+    def test_displays_independent_in_memory_scan_and_organization_results(self) -> None:
+        source = self.directory / "scan"
+        source.mkdir()
+        (source / "imagem.jpg").write_bytes(b"1234")
+        scan_result = scan_directory(source)
+        scan_result = scan_result.__class__(
+            scan_result.root,
+            scan_result.files,
+            scan_result.category_counts,
+            scan_result.total_size_bytes,
+            scan_result.unknown_extensions,
+            (ScanIssue(source / "restrito", "acesso negado"),),
+        )
+        organization_result = OrganizationResult(
+            self.directory / "destino",
+            (CopiedFile(source / "imagem.jpg", self.directory / "destino" / "imagem.jpg", 4),),
+            (CopyFailure(source / "falha.pdf", None, "falha"),),
+        )
+        scan_time = datetime(2026, 12, 15, 10, 0, 0)
+        organization_time = datetime(2026, 12, 15, 10, 5, 0)
+        with patch("ui.dashboard.list_reports", return_value=[]):
+            dashboard = Dashboard(
+                self.root,
+                self.navigation.append,
+                scan_result=scan_result,
+                scan_completed_at=scan_time,
+                organization_result=organization_result,
+                organization_completed_at=organization_time,
+            )
+
+        self.assertIn("Arquivos encontrados: 1", dashboard.latest_details.cget("text"))
+        self.assertIn("Tamanho total: 4 B", dashboard.latest_details.cget("text"))
+        self.assertIn("Problemas de acesso: 1", dashboard.latest_details.cget("text"))
+        self.assertIn("2026-12-15 10:00:00", dashboard.latest_details.cget("text"))
+        self.assertIn("Arquivos copiados: 1", dashboard.organization_details.cget("text"))
+        self.assertIn("Falhas de cópia: 1", dashboard.organization_details.cget("text"))
+        self.assertIn("2026-12-15 10:05:00", dashboard.organization_details.cget("text"))
+
+    def test_in_memory_organization_overrides_persisted_fallback(self) -> None:
+        older = self.make_report("2026-01-01.json", found=5, copied=3, failures=1)
+        in_memory = OrganizationResult(self.directory / "destino", (), ())
+        with patch("ui.dashboard.list_reports", return_value=[older]):
+            dashboard = Dashboard(
+                self.root,
+                self.navigation.append,
+                organization_result=in_memory,
+                organization_completed_at=datetime(2026, 12, 15, 11, 0, 0),
+            )
+
+        self.assertIn("Arquivos copiados: 0", dashboard.organization_details.cget("text"))
+        self.assertNotIn("Data: 2026-01-01", dashboard.organization_details.cget("text"))
 
     def test_navigation_shortcuts_select_scan_and_history(self) -> None:
         with patch("ui.dashboard.list_reports", return_value=[]):
@@ -149,8 +205,8 @@ class DashboardTests(unittest.TestCase):
 
         lower = dashboard.latest_card.master
         self.assertTrue(dashboard._narrow_layout)
-        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 2)
-        self.assertEqual(lower.grid_columnconfigure(1, "weight"), 3)
+        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 3)
+        self.assertEqual(lower.grid_columnconfigure(1, "weight"), 2)
         self.assertGreater(dashboard.latest_card.winfo_width(), dashboard.recent_list.master.winfo_width() * 0.55)
 
         metric_cards = [value.master for value in dashboard.metric_values.values()]
@@ -177,10 +233,10 @@ class DashboardTests(unittest.TestCase):
         lower = dashboard.latest_card.master
         dashboard._resize_lower_cards(SimpleNamespace(width=803, widget=lower))
         self.assertTrue(dashboard._narrow_layout)
-        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 2)
+        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 3)
         dashboard._resize_lower_cards(SimpleNamespace(width=820, widget=lower))
         self.assertTrue(dashboard._narrow_layout)
-        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 2)
+        self.assertEqual(lower.grid_columnconfigure(0, "weight"), 3)
         dashboard._resize_lower_cards(SimpleNamespace(width=837, widget=lower))
         self.assertFalse(dashboard._narrow_layout)
         self.assertEqual(lower.grid_columnconfigure(0, "weight"), 1)
@@ -218,7 +274,10 @@ class DashboardTests(unittest.TestCase):
             )
 
         actions = dashboard.scan_button.master
-        details_bottom = dashboard.latest_details.winfo_rooty() + dashboard.latest_details.winfo_height()
+        details_bottom = (
+            dashboard.organization_details.winfo_rooty()
+            + dashboard.organization_details.winfo_height()
+        )
         self.assertGreaterEqual(actions.winfo_rooty(), details_bottom)
         self.assertLessEqual(actions.winfo_rooty() - details_bottom, 24)
         self.assertLessEqual(

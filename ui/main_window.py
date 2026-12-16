@@ -2,6 +2,7 @@
 
 import sys
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox
 
@@ -31,11 +32,13 @@ class MainWindow:
         self.root = root
         self.current_page = "dashboard"
         self.scan_result: ScanResult | None = None
+        self.scan_completed_at: datetime | None = None
         self.scan_view: ScanView | None = None
         self.organization_view: OrganizationView | None = None
         self.history_view: HistoryView | None = None
         self.about_view: AboutView | None = None
         self.organization_result: OrganizationResult | None = None
+        self.organization_completed_at: datetime | None = None
         self.organization_report_path: Path | None = None
         self.organization_report_error: str | None = None
         self.organization_error: str | None = None
@@ -170,7 +173,14 @@ class MainWindow:
                 widget.destroy()
 
         if page_id == "dashboard":
-            self.dashboard = Dashboard(self.page_area, self.show_page)
+            self.dashboard = Dashboard(
+                self.page_area,
+                self.show_page,
+                scan_result=self.scan_result,
+                scan_completed_at=self.scan_completed_at,
+                organization_result=self.organization_result,
+                organization_completed_at=self.organization_completed_at,
+            )
             self.dashboard.grid(row=0, column=0, sticky="nsew")
             return
 
@@ -239,16 +249,15 @@ class MainWindow:
     def _record_scan_result(self, result: ScanResult) -> None:
         """Guarda o último resultado concluído para as próximas etapas."""
         self.scan_result = result
-        self.organization_result = None
-        self.organization_report_path = None
-        self.organization_report_error = None
-        self.organization_error = None
+        self.scan_completed_at = datetime.now()
         if self.organization_view is not None:
             self.organization_view.set_scan_result(result)
 
     def _record_organization_outcome(self, outcome: OrganizationOutcome) -> None:
         """Guarda o resultado e o estado do relatório da organização."""
-        self.organization_result = outcome.result
+        if outcome.result is not None:
+            self.organization_result = outcome.result
+            self.organization_completed_at = datetime.now()
         self.organization_report_path = outcome.report_path
         self.organization_report_error = outcome.report_error
         self.organization_error = outcome.fatal_error

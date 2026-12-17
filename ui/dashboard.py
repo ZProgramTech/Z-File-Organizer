@@ -200,12 +200,16 @@ class Dashboard(tk.Frame):
 
     def _resize_lower_cards(self, event: tk.Event) -> None:
         """Aumenta o espaço da última execução em janelas estreitas."""
+        was_narrow = self._narrow_layout
         wide_threshold = 3 * (_LATEST_CARD_MIN_WIDTH + _LOWER_CARD_GUTTER)
         if self._narrow_layout:
             if event.width > wide_threshold + _LAYOUT_HYSTERESIS:
                 self._narrow_layout = False
         elif event.width < wide_threshold:
             self._narrow_layout = True
+
+        if self._narrow_layout == was_narrow:
+            return
 
         lower = event.widget
         lower.grid_columnconfigure(0, weight=3 if self._narrow_layout else 1)

@@ -63,7 +63,7 @@ class HistoryViewTests(unittest.TestCase):
         if issues is not None:
             report["scan_issues"] = issues
         path = self.directory / name
-        path.write_text(json.dumps(report, ensure_ascii=False), encoding="utf-8")
+        path.write_text(json.dumps(report, ensure_ascii=True), encoding="utf-8")
         return path
 
     def show_view(self) -> HistoryView:
@@ -141,6 +141,53 @@ class HistoryViewTests(unittest.TestCase):
             "Permissão negada", "Acesso negado na varredura", "PROBLEMAS DE ACESSO",
         ):
             self.assertIn(expected, content)
+
+    def test_selection_escapes_isolated_surrogate_and_preserves_valid_unicode(self) -> None:
+        report = self.make_report(
+            "2026-03-surrogate.json",
+            copied=[
+                {
+                    "source_path": "/origem/ação_📄_\udcdb.pdf",
+                    "destination_path": "/destino/ação_📄_\udcdb.pdf",
+                    "size_bytes": 12,
+                }
+            ],
+        )
+        with patch("ui.history_view.list_reports", return_value=[report]):
+            view = self.show_view()
+
+        view.runs.selection_set(view.runs.get_children()[0])
+        self.root.update()
+
+        content = self.details_text(view)
+        self.assertIn("ação_📄_\\udcdb.pdf", content)
+        self.assertEqual(str(view.details.cget("state")), "disabled")
+
+    def test_details_fall_back_and_restore_disabled_state_after_insert_failure(self) -> None:
+        with patch("ui.history_view.list_reports", return_value=[]):
+            view = self.show_view()
+        original_insert = view.details.insert
+        insert_calls = 0
+
+        def fail_once(*args: object) -> None:
+            nonlocal insert_calls
+            insert_calls += 1
+            if insert_calls == 1:
+                raise tk.TclError("falha simulada")
+            original_insert(*args)
+
+        with patch.object(
+            view.details,
+            "insert",
+            side_effect=fail_once,
+        ):
+            view._set_details("Texto com ação e emoji 📄")
+
+        self.assertEqual(
+            self.details_text(view),
+            "Não foi possível exibir os detalhes desta execução.",
+        )
+        self.assertEqual(str(view.details.cget("state")), "disabled")
 
     def test_legacy_report_without_scan_issues_remains_readable(self) -> None:
         report = self.make_report("2025-12-01.json")

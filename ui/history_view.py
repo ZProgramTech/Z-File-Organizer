@@ -271,12 +271,49 @@ class HistoryView(tk.Frame):
         return "\n".join(lines)
 
     def _set_details(self, text: str) -> None:
-        self.details.configure(state="normal")
-        self.details.delete("1.0", "end")
-        self.details.insert("1.0", text)
-        self.details.configure(state="disabled")
-        self.details.xview_moveto(0)
-        self.details.yview_moveto(0)
+        safe_characters: list[str] = []
+        index = 0
+        while index < len(text):
+            codepoint = ord(text[index])
+            if 0xD800 <= codepoint <= 0xDBFF and index + 1 < len(text):
+                next_codepoint = ord(text[index + 1])
+                if 0xDC00 <= next_codepoint <= 0xDFFF:
+                    scalar = 0x10000 + ((codepoint - 0xD800) << 10) + (next_codepoint - 0xDC00)
+                    safe_characters.append(chr(scalar))
+                    index += 2
+                    continue
+            if 0xD800 <= codepoint <= 0xDFFF:
+                safe_characters.append(f"\\u{codepoint:04x}")
+            else:
+                safe_characters.append(text[index])
+            index += 1
+
+        fallback = "Não foi possível exibir os detalhes desta execução."
+        try:
+            self.details.configure(state="normal")
+            try:
+                self.details.delete("1.0", "end")
+                self.details.insert("1.0", "".join(safe_characters))
+                self.details.xview_moveto(0)
+                self.details.yview_moveto(0)
+            except (tk.TclError, UnicodeError):
+                self.details.delete("1.0", "end")
+                self.details.insert("1.0", fallback)
+                self.details.xview_moveto(0)
+                self.details.yview_moveto(0)
+        except (tk.TclError, UnicodeError):
+            # Tenta deixar uma mensagem útil mesmo se a primeira apresentação falhar.
+            try:
+                self.details.configure(state="normal")
+                self.details.delete("1.0", "end")
+                self.details.insert("1.0", fallback)
+            except (tk.TclError, UnicodeError):
+                pass
+        finally:
+            try:
+                self.details.configure(state="disabled")
+            except tk.TclError:
+                pass
 
     def destroy(self) -> None:
         self._destroyed = True

@@ -119,6 +119,54 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("2026-02-06", dashboard.activity_labels[0].cget("text"))
         self.assertNotIn("2026-02-01", " ".join(label.cget("text") for label in dashboard.activity_labels))
 
+    def test_activity_label_configure_updates_its_wraplength(self) -> None:
+        report = self.make_report("2026-02-01.json", found=4, copied=3, failures=0)
+        with patch("ui.dashboard.list_reports", return_value=[report]):
+            dashboard = self.show_dashboard_at(900)
+
+        label = dashboard.activity_labels[0]
+        label.configure(wraplength=520)
+        width = label.winfo_width()
+        label.event_generate(
+            "<Configure>",
+            width=width,
+            height=label.winfo_height(),
+        )
+        self.root.update()
+
+        self.assertEqual(int(label.cget("wraplength")), max(100, width - 16))
+
+    def test_activity_label_does_not_reconfigure_an_unchanged_wraplength(self) -> None:
+        report = self.make_report("2026-02-01.json", found=4, copied=3, failures=0)
+        with patch("ui.dashboard.list_reports", return_value=[report]):
+            dashboard = self.show_dashboard_at(900)
+
+        label = dashboard.activity_labels[0]
+        width = label.winfo_width()
+        wraplength = max(100, width - 16)
+        label.configure(wraplength=wraplength)
+        event = SimpleNamespace(widget=label, width=width)
+        with patch.object(label, "configure") as configure:
+            Dashboard._resize_activity_label(event)
+
+        configure.assert_not_called()
+
+    def test_empty_activity_state_updates_its_wraplength_when_resized(self) -> None:
+        with patch("ui.dashboard.list_reports", return_value=[]):
+            dashboard = self.show_dashboard_at(900)
+
+        empty_label = dashboard.recent_list.winfo_children()[0]
+        empty_label.configure(wraplength=360)
+        width = empty_label.winfo_width()
+        empty_label.event_generate(
+            "<Configure>",
+            width=width,
+            height=empty_label.winfo_height(),
+        )
+        self.root.update()
+
+        self.assertEqual(int(empty_label.cget("wraplength")), max(100, width - 16))
+
     def test_skips_invalid_report_and_shows_discreet_notice(self) -> None:
         invalid = self.directory / "invalid.json"
         invalid.write_text("{ inválido", encoding="utf-8")

@@ -176,7 +176,6 @@ class Dashboard(tk.Frame):
         ).pack(anchor="w", pady=(0, 12))
         self.recent_list = tk.Frame(recent_card, bg=COLORS["surface"])
         self.recent_list.pack(fill="both", expand=True)
-        self.recent_list.bind("<Configure>", self._resize_activity_labels)
         self.notice = tk.Label(
             self,
             text="",
@@ -316,10 +315,7 @@ class Dashboard(tk.Frame):
                 bg=COLORS["surface"],
             )
             empty.pack(fill="x", anchor="nw", pady=8)
-            empty.bind(
-                "<Configure>",
-                lambda event: event.widget.configure(wraplength=max(100, event.width - 16)),
-            )
+            empty.bind("<Configure>", self._resize_activity_label)
             if had_errors:
                 self.notice.configure(text="Alguns relatórios não puderam ser lidos.")
         if not valid_reports:
@@ -346,19 +342,17 @@ class Dashboard(tk.Frame):
                 pady=9,
             )
             label.pack(fill="x", pady=3)
-            label.bind(
-                "<Configure>",
-                lambda event: event.widget.configure(wraplength=max(100, event.width - 16)),
-            )
+            label.bind("<Configure>", self._resize_activity_label)
             self.activity_labels.append(label)
 
         if had_errors:
             self.notice.configure(text="Alguns relatórios foram ignorados porque não puderam ser lidos.")
 
-    def _resize_activity_labels(self, event: tk.Event) -> None:
+    @staticmethod
+    def _resize_activity_label(event: tk.Event) -> None:
         wraplength = max(100, event.width - 16)
-        for label in self.activity_labels:
-            label.configure(wraplength=wraplength)
+        if int(event.widget.cget("wraplength")) != wraplength:
+            event.widget.configure(wraplength=wraplength)
 
     def destroy(self) -> None:
         """Destrói a tela e libera referências Python a widgets já destruídos."""
